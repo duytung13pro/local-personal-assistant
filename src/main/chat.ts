@@ -213,12 +213,12 @@ export function runPlannerTool(store: Store, name: string, a: Record<string, unk
         const t = store.addTask({ title: String(a.title ?? ""), due: str(a.due) ?? "", priority: (str(a.priority) as never) ?? "normal",
           notes: str(a.notes) ?? "" });
         changes.push(`added task "${t.title}"`);
-        return JSON.stringify(t);
+        return JSON.stringify({ ...t, notes: t.notes.slice(0, 200) });
       }
       case "update_task": {
         const t = store.updateTask(String(a.id), { title: str(a.title), due: str(a.due), priority: str(a.priority) as never, notes: str(a.notes) });
         changes.push(`updated task "${t.title}"`);
-        return JSON.stringify(t);
+        return JSON.stringify({ ...t, notes: t.notes.slice(0, 200) });
       }
       case "set_task_done": {
         const t = store.setTaskDone(String(a.id), a.done === true || a.done === "true");

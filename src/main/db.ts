@@ -175,7 +175,7 @@ export class Store {
     const id = randomUUID();
     const ts = now();
     this.run("INSERT INTO tasks(id,title,notes,due,priority,done,done_at,created,updated) VALUES(?,?,?,?,?,0,'',?,?)",
-      id, cleanTitle(t.title), String(t.notes ?? "").slice(0, 4000), cleanDue(t.due), priority, ts, ts);
+      id, cleanTitle(t.title), cleanBody(t.notes ?? ""), cleanDue(t.due), priority, ts, ts);
     return this.getTask(id);
   }
 
@@ -185,7 +185,7 @@ export class Store {
     if (!PRIORITIES.includes(priority)) throw new ValidationError("Unknown priority.");
     this.run("UPDATE tasks SET title=?, due=?, priority=?, notes=?, updated=? WHERE id=?",
       t.title !== undefined ? cleanTitle(t.title) : cur.title, t.due !== undefined ? cleanDue(t.due) : cur.due,
-      priority, t.notes !== undefined ? String(t.notes).slice(0, 4000) : cur.notes, now(), id);
+      priority, t.notes !== undefined ? cleanBody(t.notes) : cur.notes, now(), id);
     return this.getTask(id);
   }
 

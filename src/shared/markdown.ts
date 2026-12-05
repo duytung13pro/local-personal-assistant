@@ -204,7 +204,9 @@ function taskLists(md: MarkdownIt) {
       if (!m || !first || first.type !== "text") continue;
       first.content = first.content.replace(/^\[[ xX]\]\s/, "");
       const box = new state.Token("html_inline", "", 0);
-      box.content = `<input type="checkbox" disabled${m[1] === " " ? "" : " checked"}> `;
+      // data-step is the item's source line, so a click in the preview can tick the box in the text
+      const line = toks[i - 2].map?.[0];
+      box.content = `<input type="checkbox"${line === undefined ? "" : ` data-step="${line}"`} tabindex="-1"${m[1] === " " ? "" : " checked"}> `;
       inline.children!.unshift(box);
       toks[i - 2].attrJoin("class", "task");
     }
@@ -230,6 +232,33 @@ const md = MarkdownItFactory({ html: false, linkify: true, typographer: false, b
 export function renderNote(src: string): string {
   const env: Env = { labels: new Map(), count: 0, macros: {} };
   return md.render(hideFrontMatter(src), env);
+}
+
+export interface Steps { done: number; total: number; next: string }
+
+/** Checklist lines (`- [ ] …` / `- [x] …`) in a page, ignoring ones inside code: counts and the first open one. */
+export function taskSteps(src: string): Steps {
+  const toks = md.parse(hideFrontMatter(src), { labels: new Map(), count: 0, macros: {} });
+  const out: Steps = { done: 0, total: 0, next: "" };
+  for (const t of toks) {
+    if (t.type !== "inline" || !t.children?.length) continue;
+    const box = t.children[0];
+    const m = box.type === "html_inline" ? /^<input type="checkbox"[^>]*?( checked)?> $/.exec(box.content) : null;
+    if (!m) continue;
+    out.total++;
+    if (m[1]) out.done++;
+    else if (!out.next) out.next = t.content.replace(/^\[[ xX]\]\s+/, "").replace(/\*\*|__|`|~~/g, "").trim().slice(0, 120);
+  }
+  return out;
+}
+
+/** Tick or untick the checklist item that starts on 0-based `line`; returns the new text, or null if it isn't one. */
+export function toggleStep(src: string, line: number): string | null {
+  const lines = src.split("\n");
+  const m = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/.exec(lines[line] ?? "");
+  if (!m) return null;
+  lines[line] = m[1] + (m[2] === " " ? "x" : " ") + m[3] + lines[line].slice(m[0].length);
+  return lines.join("\n");
 }
 
 /** YAML front matter (Obsidian and most Markdown tools) at the very top of a note, or "" when there is none. */

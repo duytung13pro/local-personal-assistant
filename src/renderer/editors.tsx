@@ -63,7 +63,7 @@ export function TaskEditor({ draft, onClose }: { draft: TaskDraft; onClose: () =
           </Field>
         </div>
         <Field label="Notes">
-          <textarea className={textareaCls} rows={4} maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <textarea className={textareaCls} rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
         <button type="submit" hidden />
       </form>

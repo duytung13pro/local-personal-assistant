@@ -10,7 +10,7 @@
 .note-prose ul, .note-prose ol { padding-left: 1.6em; }
 .note-prose li { margin: 0.2em 0; }
 .note-prose li.task { list-style: none; margin-left: -1.4em; }
-.note-prose li.task input { margin: 0 0.45em 0 0; vertical-align: -1px; accent-color: #f5862a; }
+.note-prose li.task input { margin: 0 0.45em 0 0; vertical-align: -1px; accent-color: #f5862a; cursor: pointer; }
 .note-prose a { color: #9a470a; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .note-prose blockquote { padding: 0.1em 1em; border-left: 3px solid #f5862a; color: #4a4a46; background: #fbfaf7; border-radius: 0 6px 6px 0; }
 .note-prose code { font-family: "Cascadia Code", Consolas, monospace; font-size: 0.88em; background: #f1f1ee; padding: 0.1em 0.35em; border-radius: 4px; }

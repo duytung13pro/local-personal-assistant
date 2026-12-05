@@ -1,21 +1,12 @@
 // Notes: Markdown + LaTeX notes with a CodeMirror editor and a live KaTeX preview. Everything stays local.
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
-import { EditorView } from "@codemirror/view";
-import { EditorState } from "@codemirror/state";
-import { Bold, Code, Columns2, Eye, FileDown, FileUp,FileText, Heading, Italic, Link, List, ListChecks, NotebookPen, PanelRightClose, PanelRightOpen, PenLine,
-  Pin, PinOff, Plus, Quote, Search, Sigma, Table, Trash2 } from "lucide-react";
-import "katex/dist/katex.min.css";
-import "katex/contrib/copy-tex"; // copying rendered math copies its LaTeX source
-import "../note.css";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { FileDown, FileText, FileUp, NotebookPen, PanelRightClose, PanelRightOpen, Pin, PinOff, Plus, Search, Trash2 } from "lucide-react";
 import type { Note } from "../../shared/types";
-import { renderNote } from "../../shared/markdown";
 import { fmtShort, today } from "../../shared/dates";
 import { api, attempt, cx, toast, undoLast, useData, useToggle } from "../lib";
 import { Button, IconButton, inputCls } from "../ui";
-import { block, noteExtensions, prefix, topLine, wrap } from "../noteEditor";
+import { FormatTools, ModeSwitch, PagePanes, SaveStatus, Sep, useMode, usePage, type Mode } from "../MarkdownPage";
 
-type Mode = "write" | "split" | "read";
-const SAVE_MS = 500;
 type Imported = { ids: string[]; skipped: string[] };
 const DROPPABLE = /\.(md|markdown|mdown|txt)$/i;
 
@@ -63,8 +54,7 @@ export function Notes() {
   const [notes] = useData(() => api.listNotes(), [], ["notes"]);
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [mode, setMode] = useState<Mode>(() => (localStorage.getItem("notes:mode") as Mode) || "split");
-  useEffect(() => { try { localStorage.setItem("notes:mode", mode); } catch { /* storage off */ } }, [mode]);
+  const [mode, setMode] = useMode("notes:mode");
 
   const [listOpen, toggleList] = useToggle("ui:notes-list");
   const list = notes ?? [];
@@ -184,78 +174,8 @@ export function Notes() {
 function NoteEditor({ note, mode, setMode, listOpen, toggleList, onNew }: {
   note: Note; mode: Mode; setMode: (m: Mode) => void; listOpen: boolean; toggleList: () => void; onNew: () => void;
 }) {
-  const host = useRef<HTMLDivElement>(null);
-  const preview = useRef<HTMLDivElement>(null);
-  const view = useRef<EditorView | null>(null);
-  const [body, setBody] = useState(note.body);
-  const [saving, setSaving] = useState<"saved" | "saving" | "error">("saved");
-  const pending = useRef<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const centerLine = useRef<number | null>(null); // 0-based source line of the latest edit, until the preview centers on it
-  const lastEdit = useRef(0);
-
-  const flush = useCallback(async () => {
-    clearTimeout(timer.current);
-    const text = pending.current;
-    if (text === null) return;
-    pending.current = null;
-    try {
-      await api.updateNote(note.id, { body: text });
-      if (pending.current === null) setSaving("saved");
-    } catch (e) {
-      pending.current ??= text;
-      setSaving("error");
-      toast.error(String((e as Error).message ?? e));
-    }
-  }, [note.id]);
-
-  // One editor per note (the component is keyed by note id); save on a short pause and when leaving.
-  useEffect(() => {
-    const v = new EditorView({
-      parent: host.current!,
-      state: EditorState.create({ doc: note.body, extensions: noteExtensions((doc) => {
-        const cur = view.current;
-        if (cur) { centerLine.current = cur.state.doc.lineAt(cur.state.selection.main.head).number - 1; lastEdit.current = Date.now(); }
-        setBody(doc);
-        pending.current = doc;
-        setSaving("saving");
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => void flush(), SAVE_MS);
-      }) }),
-    });
-    view.current = v;
-    if (!note.body) v.focus();
-    const onScroll = () => syncPreview(topLine(v));
-    v.scrollDOM.addEventListener("scroll", onScroll, { passive: true });
-    return () => { v.scrollDOM.removeEventListener("scroll", onScroll); void flush(); v.destroy(); view.current = null; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const save = () => void flush();
-    window.addEventListener("beforeunload", save);
-    return () => window.removeEventListener("beforeunload", save);
-  }, [flush]);
-
-  const shownBody = useDeferredValue(body);
-  const html = useMemo(() => renderNote(shownBody), [shownBody]);
-
-  /** Scroll the preview so the editor's top line sits at its top (when you scroll the editor). */
-  const syncPreview = (line: number) => {
-    const box = preview.current;
-    if (!box || box.hidden || Date.now() - lastEdit.current < 400) return; // while typing, the edit point wins
-    const y = previewY(box, line);
-    box.scrollTop = y === null ? 0 : y - 12;
-  };
-
-  // After an edit, center the preview on the edited spot once it shows the new text.
-  useLayoutEffect(() => {
-    const box = preview.current;
-    if (centerLine.current === null || shownBody !== body || !box || box.hidden) return;
-    const y = previewY(box, centerLine.current);
-    centerLine.current = null;
-    if (y !== null) box.scrollTop = y - box.clientHeight / 2;
-  }, [html, shownBody, body]);
-
-  const act = (fn: (v: EditorView) => unknown) => () => { if (view.current) fn(view.current); };
+  const page = usePage(note.body, (body) => api.updateNote(note.id, { body }));
+  const { flush } = page;
   const togglePin = () => void attempt(() => api.updateNote(note.id, { pinned: !note.pinned }));
   const remove = async () => {
     await flush();
@@ -268,43 +188,13 @@ function NoteEditor({ note, mode, setMode, listOpen, toggleList, onNew }: {
       if (path) toast.info(`Saved ${path}`, { label: "Show", run: () => void api.openPath(path.replace(/[\\/][^\\/]+$/, "")).catch(() => undefined) });
     } catch (e) { toast.error(String((e as Error).message ?? e)); }
   };
-  const onPreviewClick = (e: MouseEvent) => {
-    const a = (e.target as HTMLElement).closest("a");
-    if (!a) return;
-    e.preventDefault();
-    const href = a.getAttribute("href") ?? "";
-    if (/^(https?:|mailto:)/i.test(href)) void attempt(() => api.openLink(href));
-  };
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-0.5 border-b border-line bg-panel px-3">
-        <Tool label="Heading (toggle)" onClick={act((v) => prefix(v, "## "))}><Heading size={15} /></Tool>
-        <Tool label="Bold (Ctrl+B)" onClick={act((v) => wrap(v, "**", "**", "bold"))}><Bold size={15} /></Tool>
-        <Tool label="Italic (Ctrl+I)" onClick={act((v) => wrap(v, "*", "*", "italic"))}><Italic size={15} /></Tool>
-        <Tool label="Link (Ctrl+K)" onClick={act((v) => wrap(v, "[", "](https://)", "link"))}><Link size={15} /></Tool>
-        <Sep />
-        <Tool label="Inline math (Ctrl+M)" onClick={act((v) => wrap(v, "$", "$", "x"))}><span className="font-serif text-[15px] italic">x</span></Tool>
-        <Tool label="Display math (Ctrl+Shift+M)" onClick={act((v) => block(v, "$$\n", "\n$$", "x"))}><Sigma size={15} /></Tool>
-        <Tool label="Numbered equations (align)" onClick={act((v) => block(v, "\\begin{align}\n", " \\\\\n\\end{align}", "a &= b"))}>
-          <span className="text-[11.5px] font-semibold">(1)</span></Tool>
-        <Sep />
-        <Tool label="Bulleted list" onClick={act((v) => prefix(v, "- "))}><List size={15} /></Tool>
-        <Tool label="Checklist" onClick={act((v) => prefix(v, "- [ ] "))}><ListChecks size={15} /></Tool>
-        <Tool label="Quote" onClick={act((v) => prefix(v, "> "))}><Quote size={15} /></Tool>
-        <Tool label="Code block" onClick={act((v) => block(v, "```\n", "\n```", "code"))}><Code size={15} /></Tool>
-        <Tool label="Table" onClick={act((v) => block(v, "| ", " | B |\n|---|---|\n| 1 | 2 |", "A"))}><Table size={15} /></Tool>
-
-        <span className={cx("ml-auto pr-2 text-[12px]", saving === "error" ? "text-danger" : "text-faint")} aria-live="polite">
-          {saving === "saving" ? "Saving…" : saving === "error" ? "Not saved" : "Saved"}</span>
-        <div role="radiogroup" aria-label="Layout" className="mr-1 inline-flex h-8 items-center rounded-lg border border-line-strong bg-[#f1f1ee] p-0.5">
-          {([["write", "Write", <PenLine key="w" size={14} />], ["split", "Split", <Columns2 key="s" size={14} />], ["read", "Read", <Eye key="r" size={14} />]] as const)
-            .map(([m, label, icon]) => (
-              <button key={m} type="button" role="radio" aria-checked={mode === m} title={label} aria-label={label} onClick={() => setMode(m)}
-                className={cx("inline-grid h-full w-8 place-items-center rounded-md transition-[background-color,color] duration-100",
-                  mode === m ? "bg-panel text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-muted hover:text-ink")}>{icon}</button>
-            ))}
-        </div>
+        <FormatTools page={page} />
+        <SaveStatus saving={page.saving} className="ml-auto" />
+        <ModeSwitch mode={mode} setMode={setMode} />
         <IconButton label={note.pinned ? "Unpin" : "Pin to top"} onClick={togglePin}>{note.pinned ? <PinOff size={15} /> : <Pin size={15} />}</IconButton>
         <IconButton label="Export as Markdown (.md)" onClick={() => void exportAs("md")}><FileText size={15} /></IconButton>
         <IconButton label="Export as PDF" onClick={() => void exportAs("pdf")}><FileDown size={15} /></IconButton>
@@ -314,35 +204,7 @@ function NoteEditor({ note, mode, setMode, listOpen, toggleList, onNew }: {
         <IconButton label={listOpen ? "Hide notes list" : "Show notes list"} onClick={toggleList}>
           {listOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}</IconButton>
       </div>
-
-      <div className={cx("grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]", mode === "split" ? "grid-cols-2" : "grid-cols-1")}>
-        <div ref={host} hidden={mode === "read"} className={cx("note-scroll min-h-0 overflow-hidden bg-panel", mode === "split" && "border-r border-line")} />
-        <div ref={preview} hidden={mode === "write"} onClick={onPreviewClick} data-selectable
-          className="note-scroll relative min-h-0 overflow-y-auto bg-bg px-8 pt-6 pb-[50vh]">
-          {shownBody.trim() ? <article className="note-prose" dangerouslySetInnerHTML={{ __html: html }} />
-            : <p className="note-prose text-faint">Nothing to preview yet.</p>}
-        </div>
-      </div>
+      <PagePanes page={page} mode={mode} />
     </div>
   );
 }
-
-/**
- * Where 0-based source line `line` appears in the preview, in px from the top of its scroll content:
- * the top of the block holding that line, plus how far into the block the line is.
- */
-function previewY(box: HTMLElement, line: number): number | null {
-  let best: HTMLElement | null = null;
-  for (const el of box.querySelectorAll<HTMLElement>("[data-line]")) { if (Number(el.dataset.line) <= line) best = el; else break; }
-  if (!best) return null;
-  const top = best.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-  const start = Number(best.dataset.line);
-  const end = Number(best.dataset.end ?? start + 1);
-  const frac = Math.min(1, Math.max(0, (line - start) / Math.max(1, end - start)));
-  return top + frac * best.offsetHeight;
-}
-
-function Tool({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
-  return <IconButton label={label} className="size-8" onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{children}</IconButton>;
-}
-const Sep = () => <span className="mx-1 h-5 w-px bg-line" aria-hidden />;

@@ -9,7 +9,11 @@ A Windows desktop app for your day (planner, calendar, checklist) with a built-i
 
 - **Planner** — three day columns of tasks plus an hourly schedule for the selected day.
 - **Calendar** — month grid with events and due tasks; side panel for the selected day.
-- **Checklist** — search (title and notes) with status / priority / due filters.
+- **Checklist** — search (title and pages) with status / priority / due filters. Click a task to open it as a page
+  (Markdown + LaTeX, same editor as Notes) with its title, done, due date and priority on top; on a wide window the list
+  stays beside the page, on a narrow one the page fills the view (Esc or Back returns). `- [ ]` lines in a page are steps:
+  the row shows progress (2/5) and the next open step, ticking a box in the preview ticks it in the text, and when all
+  steps are done the page offers to mark the task complete. Rows with a page show a page icon and its first line.
 - **Notes** — Markdown notes with LaTeX math, a CodeMirror editor and a live preview (Write / Split / Read).
   Math is rendered by KaTeX: `$…$` and `\(…\)` inline, `$$…$$` and `\[…\]` display, and bare environments
   (`\begin{align}`, `equation`, `gather`, `alignat`, `cases`, matrices, `CD`). Numbered environments count through

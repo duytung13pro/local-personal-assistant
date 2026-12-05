@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { importedBody, noteTitle, numberMath, renderNote } from "../src/shared/markdown";
+import { importedBody, noteTitle, numberMath, renderNote, taskSteps, toggleStep } from "../src/shared/markdown";
 
 const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 
@@ -67,6 +67,21 @@ test("imported files: file name becomes the title, front matter is kept but not 
   const h = renderNote(b);
   assert.ok(!h.includes("tags") && !h.includes("<hr") && h.includes('data-line="4"'), h);
   assert.equal(noteTitle("---\ntitle: x\n---\nFirst line"), "First line");
+});
+
+test("page steps: count, next open step, toggle by source line, code ignored", () => {
+  const src = "# Trip\n\n- [x] Book *hotel*\n- [ ] Pack `charger`\n  - [ ] nested sock\n\n```\n- [ ] not a step\n```\n\n1. [X] numbered";
+  assert.deepEqual(taskSteps(src), { done: 2, total: 4, next: "Pack charger" });
+  assert.deepEqual(taskSteps("no steps"), { done: 0, total: 0, next: "" });
+  assert.equal(taskSteps("- [ ] Redo $\\int_0^1 x$ **now**").next, "Redo $\\int_0^1 x$ now");
+  const h = renderNote(src);
+  assert.ok(h.includes('data-step="3"') && h.includes('data-step="4"'), h);
+  const t = toggleStep(src, 3)!;
+  assert.ok(t.includes("- [x] Pack `charger`"));
+  assert.equal(toggleStep(t, 3), src);
+  assert.ok(toggleStep(src, 10)!.includes("1. [ ] numbered"));
+  assert.equal(toggleStep(src, 0), null);
+  assert.equal(toggleStep(src, 99), null);
 });
 
 test("store: notes save, pin, sort and come back with undo after delete", async () => {
